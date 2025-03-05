@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useState, useCallback } from 'react';
-import { Button } from './button';
-import { CloudinaryImage } from './cloudinary-image';
+import React, { useCallback } from 'react';
+import { useDropzone } from 'react-dropzone';
 import { cn } from '@/lib/utils';
 
 interface CloudinaryUploadProps {
@@ -28,94 +27,89 @@ export function CloudinaryUpload({
   maxFiles = 10,
   acceptedFileTypes = 'image/*',
 }: CloudinaryUploadProps) {
-  const [uploading, setUploading] = useState(false);
-  const [uploadedImages, setUploadedImages] = useState<string[]>([]);
+  const onDrop = useCallback(async (acceptedFiles: File[]) => {
+    if (acceptedFiles.length === 0) return;
+    
+    try {
+      const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+      if (!cloudName) {
+        throw new Error('Cloudinary cloud name is not defined');
+      }
 
-  const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+      const uploads = acceptedFiles.map(async (file) => {
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('upload_preset', uploadPreset);
 
-  const handleUpload = useCallback(() => {
-    if (!cloudName) {
-      console.error('Cloudinary cloud name is not defined');
-      if (onUploadError) onUploadError('Cloudinary cloud name is not defined');
-      return;
-    }
+        const response = await fetch(
+          `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+          {
+            method: 'POST',
+            body: formData,
+          }
+        );
 
-    // @ts-ignore - Cloudinary widget is loaded via script
-    if (!window.cloudinary) {
-      console.error('Cloudinary widget is not loaded');
-      if (onUploadError) onUploadError('Cloudinary widget is not loaded');
-      return;
-    }
-
-    setUploading(true);
-
-    // @ts-ignore - Cloudinary widget is loaded via script
-    const widget = window.cloudinary.createUploadWidget(
-      {
-        cloudName,
-        uploadPreset,
-        multiple,
-        maxFiles,
-        sources: ['local', 'url', 'camera'],
-        resourceType: 'image',
-        acceptedFileTypes: [acceptedFileTypes],
-      },
-      (error: any, result: any) => {
-        setUploading(false);
-        
-        if (error) {
-          console.error('Upload error:', error);
-          if (onUploadError) onUploadError(error);
-          return;
+        if (!response.ok) {
+          throw new Error(`Upload failed: ${response.statusText}`);
         }
 
-        if (result.event === 'success') {
-          const newImage = result.info.secure_url;
-          setUploadedImages((prev) => [...prev, newImage]);
-          
-          if (onUploadSuccess) onUploadSuccess(result.info);
+        return await response.json();
+      });
+
+      const results = await Promise.all(uploads);
+      
+      if (onUploadSuccess) {
+        if (multiple) {
+          onUploadSuccess(results);
+        } else {
+          onUploadSuccess(results[0]);
         }
       }
-    );
-
-    widget.open();
-  }, [cloudName, uploadPreset, multiple, maxFiles, acceptedFileTypes, onUploadSuccess, onUploadError]);
-
-  // Load Cloudinary widget script
-  React.useEffect(() => {
-    if (typeof window !== 'undefined' && !window.document.getElementById('cloudinary-upload-widget')) {
-      const script = document.createElement('script');
-      script.id = 'cloudinary-upload-widget';
-      script.src = 'https://upload-widget.cloudinary.com/global/all.js';
-      script.async = true;
-      document.body.appendChild(script);
+    } catch (error) {
+      console.error('Error uploading to Cloudinary:', error);
+      if (onUploadError) {
+        onUploadError(error);
+      }
     }
-  }, []);
+  }, [onUploadSuccess, onUploadError, uploadPreset, multiple]);
+
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    onDrop,
+    accept: {
+      'image/*': ['.jpeg', '.jpg', '.png', '.gif', '.webp']
+    },
+    multiple,
+    maxFiles
+  });
 
   return (
-    <div className={cn('flex flex-col gap-4', className)}>
-      <Button 
-        onClick={handleUpload} 
-        disabled={uploading}
-        className={buttonClassName}
-      >
-        {uploading ? 'Uploading...' : buttonText}
-      </Button>
-      
-      {uploadedImages.length > 0 && (
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mt-4">
-          {uploadedImages.map((image, index) => (
-            <CloudinaryImage
-              key={index}
-              src={image}
-              alt={`Uploaded image ${index + 1}`}
-              width={300}
-              height={200}
-              className="rounded-md"
-            />
-          ))}
-        </div>
+    <div
+      {...getRootProps()}
+      className={cn(
+        'border-2 border-dashed rounded-lg p-6 cursor-pointer transition-colors',
+        isDragActive ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-gray-400',
+        className
       )}
+    >
+      <input {...getInputProps()} />
+      <div className="text-center">
+        {isDragActive ? (
+          <p>Drop the files here ...</p>
+        ) : (
+          <>
+            <p className="mb-2">Drag & drop files here, or click to select</p>
+            <button 
+              type="button"
+              className={cn(
+                "px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700",
+                buttonClassName
+              )}
+            >
+              {buttonText}
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 }
