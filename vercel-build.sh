@@ -483,92 +483,26 @@ EOL
 
 echo "UI components created successfully!"
 
-# Create fix-dynamic-routes.js script
-cat > fix-dynamic-routes.js << 'EOL'
-// fix-dynamic-routes.js
-const fs = require('fs');
-const path = require('path');
+# Create dynamic export files for protected routes
+mkdir -p src/app/routes/dashboard
+echo "export const dynamic = 'force-dynamic';" > src/app/routes/dashboard/dynamic.js
 
-// Function to add dynamic export to a file
-function addDynamicExport(filePath) {
-  try {
-    if (!fs.existsSync(filePath)) {
-      console.log(`File not found: ${filePath}`);
-      return;
-    }
+mkdir -p src/app/routes/admin
+echo "export const dynamic = 'force-dynamic';" > src/app/routes/admin/dynamic.js
 
-    let content = fs.readFileSync(filePath, 'utf8');
-    
-    // Check if file already has dynamic export
-    if (content.includes("export const dynamic = 'force-dynamic'")) {
-      console.log(`File already has dynamic export: ${filePath}`);
-      return;
-    }
-    
-    // Add dynamic export at the beginning of the file
-    console.log(`Adding dynamic export to: ${filePath}`);
-    content = `export const dynamic = 'force-dynamic';\n\n${content}`;
-    fs.writeFileSync(filePath, content);
-  } catch (error) {
-    console.error(`Error processing ${filePath}:`, error);
-  }
-}
+mkdir -p src/app/routes/equipment/new
+echo "export const dynamic = 'force-dynamic';" > src/app/routes/equipment/new/dynamic.js
 
-// Create a dynamic export file for each protected route
-function createDynamicExportFiles() {
-  const routes = [
-    'dashboard',
-    'admin',
-    'equipment/new',
-    'profile',
-    'rentals',
-    'messages'
-  ];
-  
-  routes.forEach(route => {
-    const dirPath = path.join(process.cwd(), 'src', 'app', 'routes', route);
-    const filePath = path.join(dirPath, 'dynamic.js');
-    
-    try {
-      // Create directory if it doesn't exist
-      if (!fs.existsSync(dirPath)) {
-        fs.mkdirSync(dirPath, { recursive: true });
-      }
-      
-      // Create dynamic.js file
-      fs.writeFileSync(filePath, "export const dynamic = 'force-dynamic';\n");
-      console.log(`Created dynamic export file: ${filePath}`);
-    } catch (error) {
-      console.error(`Error creating dynamic export file for ${route}:`, error);
-    }
-  });
-}
+mkdir -p src/app/routes/profile
+echo "export const dynamic = 'force-dynamic';" > src/app/routes/profile/dynamic.js
 
-// Paths that had dynamic server usage errors
-const pathsToFix = [
-  'src/app/routes/dashboard/rentals/page.tsx',
-  'src/app/routes/admin/payments/page.tsx',
-  'src/app/routes/admin/page.tsx',
-  'src/app/routes/admin/reports/page.tsx',
-  'src/app/routes/equipment/new/page.tsx',
-  'src/app/api/stripe/create-connect-account/route.js'
-];
+mkdir -p src/app/routes/rentals
+echo "export const dynamic = 'force-dynamic';" > src/app/routes/rentals/dynamic.js
 
-// Fix each file
-pathsToFix.forEach(filePath => {
-  const fullPath = path.join(process.cwd(), filePath);
-  addDynamicExport(fullPath);
-});
+mkdir -p src/app/routes/messages
+echo "export const dynamic = 'force-dynamic';" > src/app/routes/messages/dynamic.js
 
-// Create dynamic export files for protected routes
-createDynamicExportFiles();
-
-console.log('Dynamic server usage fix completed!');
-EOL
-
-# Run the fix-dynamic-routes.js script
-echo "Running fix for dynamic server usage..."
-node --experimental-modules fix-dynamic-routes.js || echo "Note: Dynamic server usage fix may fail during build, but the script has been created and will be run during deployment."
+echo "Dynamic exports created successfully!"
 
 # Run the build
-npm run build --no-lint 
+npm run build --no-lint
