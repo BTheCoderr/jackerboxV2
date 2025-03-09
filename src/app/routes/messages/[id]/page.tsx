@@ -1,9 +1,17 @@
-import { notFound, redirect } from "next/navigation";
+export const dynamic = 'force-dynamic';
+
+import { Metadata } from "next";
 import { getCurrentUser } from "@/lib/auth/auth-utils";
+import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { ChatInterface } from "@/components/messaging/chat-interface";
 
-interface MessagesPageProps {
+export const metadata: Metadata = {
+  title: "Messages | Jackerbox",
+  description: "Chat with other users on Jackerbox",
+};
+
+interface MessageDetailPageProps {
   params: {
     id: string;
   };
@@ -12,17 +20,20 @@ interface MessagesPageProps {
   };
 }
 
-export default async function MessagesPage({ params, searchParams }: MessagesPageProps) {
+export default async function MessageDetailPage({ params, searchParams }: MessageDetailPageProps) {
   const currentUser = await getCurrentUser();
-  
+
   if (!currentUser) {
-    redirect("/auth/login");
+    redirect("/auth/login?callbackUrl=/routes/messages");
   }
+
+  const otherUserId = params.id;
+  const equipmentId = searchParams.equipmentId;
   
-  // Check if the other user exists
+  // Get the other user's details
   const otherUser = await db.user.findUnique({
     where: {
-      id: params.id,
+      id: otherUserId,
     },
     select: {
       id: true,
@@ -30,47 +41,35 @@ export default async function MessagesPage({ params, searchParams }: MessagesPag
       image: true,
     },
   });
-  
+
   if (!otherUser) {
-    notFound();
+    redirect("/routes/messages");
   }
-  
+
   // Get equipment details if equipmentId is provided
   let equipment = null;
-  if (searchParams.equipmentId) {
+  if (equipmentId) {
     equipment = await db.equipment.findUnique({
       where: {
-        id: searchParams.equipmentId,
+        id: equipmentId,
       },
       select: {
         id: true,
         title: true,
-        ownerId: true,
       },
     });
-    
-    // Check if the equipment exists
-    if (!equipment) {
-      notFound();
-    }
-    
-    // Check if one of the users is the owner of the equipment
-    if (equipment.ownerId !== currentUser.id && equipment.ownerId !== otherUser.id) {
-      // Neither user is the owner, redirect to messages without equipment context
-      redirect(`/routes/messages/${params.id}`);
-    }
   }
-  
+
   // Get initial messages
-  const initialMessages = await db.message.findMany({
+  const messages = await db.message.findMany({
     where: {
       OR: [
         {
           senderId: currentUser.id,
-          receiverId: otherUser.id,
+          receiverId: otherUserId,
         },
         {
-          senderId: otherUser.id,
+          senderId: otherUserId,
           receiverId: currentUser.id,
         },
       ],
@@ -89,28 +88,16 @@ export default async function MessagesPage({ params, searchParams }: MessagesPag
     },
     take: 50, // Limit to the most recent 50 messages
   });
-  
-  // Mark all messages from the other user as read
-  await db.message.updateMany({
-    where: {
-      senderId: otherUser.id,
-      receiverId: currentUser.id,
-      isRead: false,
-    },
-    data: {
-      isRead: true,
-    },
-  });
-  
+
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8">
-      <div className="bg-white rounded-lg shadow-sm overflow-hidden h-[calc(100vh-200px)]">
+    <div className="max-w-6xl mx-auto px-4 py-8">
+      <div className="bg-white rounded-lg shadow-md overflow-hidden">
         <ChatInterface
           currentUserId={currentUser.id}
           otherUserId={otherUser.id}
           otherUserName={otherUser.name || "User"}
-          otherUserImage={otherUser.image || undefined}
-          initialMessages={initialMessages}
+          otherUserImage={otherUser.image || "/images/placeholder-avatar.svg"}
+          initialMessages={messages}
           equipmentId={equipment?.id}
           equipmentTitle={equipment?.title}
         />
